@@ -12,6 +12,10 @@ import time
 import logging
 from dataclasses import dataclass, field
 from fastapi import HTTPException
+import redis
+from datetime import datetime
+
+r = redis.Redis()
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +94,18 @@ class CostGuard:
                 f"User {user_id} at {record.total_cost_usd/self.daily_budget_usd*100:.0f}% budget"
             )
 
+def check_budget(user_id: str, estimated_cost: float) -> bool:
+    month_key = datetime.now().strftime("%Y-%m")
+    key = f"budget:{user_id}:{month_key}"
+
+    current = float(r.get(key) or 0)
+    if current + estimated_cost > 10:
+        return False
+
+    r.incrbyfloat(key, estimated_cost)
+    r.expire(key, 32 * 24 * 3600)  # 32 days
+    return True
+
     def record_usage(
         self, user_id: str, input_tokens: int, output_tokens: int
     ) -> UsageRecord:
@@ -122,6 +138,7 @@ class CostGuard:
             "budget_remaining_usd": max(0, self.daily_budget_usd - record.total_cost_usd),
             "budget_used_pct": round(record.total_cost_usd / self.daily_budget_usd * 100, 1),
         }
+
 
 
 # Singleton

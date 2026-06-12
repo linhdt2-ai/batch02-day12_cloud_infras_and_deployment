@@ -157,6 +157,7 @@ def ready():
     - Đang shutdown
     - Database/dependencies chưa connect
     """
+
     if not _is_ready:
         raise HTTPException(
             status_code=503,
